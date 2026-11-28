@@ -16,6 +16,11 @@
       ansible.builtin.set_fact:
         node_ip: "{{ ansible_facts['wlan0']['ipv4']['address'] }}"
 
+    - name: Check if node has joined the cluster
+      ansible.builtin.stat:
+        path: /var/lib/k0s/kubelet.conf
+      register: k0s_kubelet_conf
+
 - name: Node labels
   hosts: phones
   tasks:

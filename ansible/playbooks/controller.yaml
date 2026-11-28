@@ -41,11 +41,13 @@
       register: worker_token
       changed_when: true
       no_log: true
+      when: groups['workers'] | map('extract', hostvars, ['k0s_kubelet_conf', 'stat', 'exists']) | reject | list | length > 0
 
     - name: Store token
       ansible.builtin.set_fact:
         k0s_worker_token: "{{ worker_token.stdout }}"
       no_log: true
+      when: worker_token is not skipped
 
     - name: Read admin kubeconfig
       ansible.builtin.command: k0s kubeconfig admin

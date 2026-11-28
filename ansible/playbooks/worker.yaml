@@ -12,6 +12,7 @@
         content: "{{ hostvars[groups['controllers'][0]]['k0s_worker_token'] }}"
         dest: /etc/k0s/worker-token
       no_log: true
+      when: not k0s_kubelet_conf.stat.exists
 
     - name: Install k0s worker
       ansible.builtin.command:
@@ -28,9 +29,20 @@
         - "'k0sworker.service' not in ansible_facts.services"
         - "'k0sworker' not in ansible_facts.services"
       no_log: true
-    
+
     - name: Start k0s worker
       ansible.builtin.service:
         name: k0sworker
         state: started
         enabled: true
+
+    - name: Wait for worker to join the cluster
+      ansible.builtin.wait_for:
+        path: /var/lib/k0s/kubelet.conf
+        timeout: 300
+      when: not k0s_kubelet_conf.stat.exists
+
+    - name: Remove used join token
+      ansible.builtin.file:
+        path: /etc/k0s/worker-token
+        state: absent
