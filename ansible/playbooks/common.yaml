@@ -66,13 +66,14 @@
   tasks:
     - name: Common node labels
       ansible.builtin.set_fact:
-        node_labels: "{{ ['phonelab.norris1z.com/memory-tier=' + ('high-end' if ansible_facts['memtotal_mb'] > 4096 else 'standard')] }}"
+        node_labels:
+          phonelab.norris1z.com/memory-tier: "{{ 'high-end' if ansible_facts['memtotal_mb'] > 4096 else 'standard' }}"
 
     - name: Append emulation label if x86_64 emulation is registered
       ansible.builtin.set_fact:
-        node_labels: "{{ node_labels + ['phonelab.norris1z.com/arch-emulation=qemu'] }}"
+        node_labels: "{{ node_labels | combine({'phonelab.norris1z.com/arch-emulation': 'qemu'}) }}"
       when: qemu_binfmt.stat.exists
 
     - name: Format labels
       ansible.builtin.set_fact:
-        common_node_labels: "{{ node_labels | join(',') }}"
+        common_node_labels: "{{ node_labels.items() | map('join', '=') | join(',') }}"

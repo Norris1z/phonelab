@@ -1,0 +1,25 @@
+- name: Apply Node Labels
+  hosts: phones
+  gather_facts: false
+  tasks:
+    - name: Read node labels
+      kubernetes.core.k8s_info:
+        kubeconfig: "{{ local_kubeconfig }}"
+        kind: Node
+        name: "{{ ansible_facts['hostname'] }}"
+      register: node
+      failed_when: node is failed or node.resources | length == 0
+      delegate_to: localhost
+
+    - name: Apply node labels
+      kubernetes.core.k8s:
+        kubeconfig: "{{ local_kubeconfig }}"
+        state: patched
+        kind: Node
+        name: "{{ ansible_facts['hostname'] }}"
+        definition:
+          metadata:
+            labels: "{{ dict(stale_labels | zip_longest([], fillvalue=none)) | combine(node_labels) }}"
+      vars:
+        stale_labels: "{{ node.resources[0].metadata.labels.keys() | select('match', 'phonelab\\.norris1z\\.com/') | reject('in', node_labels) | list }}"
+      delegate_to: localhost

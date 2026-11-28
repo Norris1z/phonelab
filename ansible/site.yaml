@@ -12,3 +12,6 @@
 
 - name: Configure Worker Node
   ansible.builtin.import_playbook: playbooks/worker.yaml
+
+- name: Apply Node Labels
+  ansible.builtin.import_playbook: playbooks/labels.yaml
