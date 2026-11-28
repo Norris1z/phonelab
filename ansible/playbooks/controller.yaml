@@ -11,6 +11,9 @@
       ansible.builtin.template:
         src: ../templates/k0s.yaml.j2
         dest: /etc/k0s/k0s.yaml
+        validate: k0s config validate --config %s
+      register: k0s_config
+      notify: Restart k0s controller
 
     - name: Install k0s controller
       ansible.builtin.command:
@@ -35,6 +38,9 @@
         state: started
         enabled: true
 
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
     - name: Wait for controller node to be ready
       ansible.builtin.command: k0s kubectl wait --for=condition=Ready node/{{ ansible_facts['hostname'] }} --timeout=10s
       register: controller_node
@@ -42,7 +48,7 @@
       retries: 15
       delay: 10
       changed_when: false
-      when: not k0s_kubelet_conf.stat.exists
+      when: not k0s_kubelet_conf.stat.exists or k0s_config is changed
 
     - name: Create worker token
       ansible.builtin.command:
@@ -81,3 +87,10 @@
       become: false
       run_once: true
       no_log: true
+
+  handlers:
+    - name: Restart k0s controller
+      ansible.builtin.service:
+        name: k0scontroller
+        state: restarted
+      when: "'k0scontroller' in ansible_facts.services or 'k0scontroller.service' in ansible_facts.services"
