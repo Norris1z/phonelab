@@ -36,10 +36,20 @@
         state: started
         enabled: true
 
-    - name: Wait for worker to join the cluster
-      ansible.builtin.wait_for:
-        path: /var/lib/k0s/kubelet.conf
-        timeout: 300
+    - name: Wait for worker node to be ready
+      kubernetes.core.k8s_info:
+        kubeconfig: "{{ local_kubeconfig }}"
+        kind: Node
+        name: "{{ ansible_facts['hostname'] }}"
+        wait: true
+        wait_condition:
+          type: Ready
+          status: "True"
+        wait_timeout: 300
+      register: worker_node
+      failed_when: worker_node is failed or worker_node.resources | length == 0
+      delegate_to: localhost
+      become: false
       when: not k0s_kubelet_conf.stat.exists
 
     - name: Remove used join token

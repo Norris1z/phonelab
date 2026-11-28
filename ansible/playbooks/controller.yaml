@@ -35,6 +35,15 @@
         state: started
         enabled: true
 
+    - name: Wait for controller node to be ready
+      ansible.builtin.command: k0s kubectl wait --for=condition=Ready node/{{ ansible_facts['hostname'] }} --timeout=10s
+      register: controller_node
+      until: controller_node.rc == 0
+      retries: 15
+      delay: 10
+      changed_when: false
+      when: not k0s_kubelet_conf.stat.exists
+
     - name: Create worker token
       ansible.builtin.command:
         cmd: k0s token create --role=worker --expiry=1h
