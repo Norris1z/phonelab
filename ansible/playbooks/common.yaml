@@ -21,6 +21,46 @@
         path: /var/lib/k0s/kubelet.conf
       register: k0s_kubelet_conf
 
+- name: QEMU binfmt emulation
+  hosts: phones
+  become: true
+  tasks:
+    - name: Load binfmt_misc module
+      community.general.modprobe:
+        name: binfmt_misc
+        persistent: present
+      register: binfmt_misc
+      ignore_errors: true # emulation is optional
+
+    - name: Install QEMU x86_64 user emulation
+      ansible.builtin.package:
+        name: qemu-x86_64
+      when: binfmt_misc is succeeded
+      notify: Restart binfmt handlers
+
+    - name: Enable binfmt handlers
+      ansible.builtin.service:
+        name: "{{ item }}"
+        runlevel: "{{ 'boot' if ansible_facts['service_mgr'] == 'openrc' else omit }}"
+        enabled: true
+        state: started
+      loop: "{{ ['systemd-binfmt'] if ansible_facts['service_mgr'] == 'systemd' else ['procfs', 'binfmt'] }}"
+      when: binfmt_misc is succeeded
+
+    - name: Apply pending restarts
+      ansible.builtin.meta: flush_handlers
+
+    - name: Check if x86_64 emulation is registered
+      ansible.builtin.stat:
+        path: /proc/sys/fs/binfmt_misc/qemu-x86_64
+      register: qemu_binfmt
+
+  handlers:
+    - name: Restart binfmt handlers
+      ansible.builtin.service:
+        name: "{{ 'systemd-binfmt' if ansible_facts['service_mgr'] == 'systemd' else 'binfmt' }}"
+        state: restarted
+
 - name: Node labels
   hosts: phones
   tasks:
@@ -28,32 +68,10 @@
       ansible.builtin.set_fact:
         node_labels: "{{ ['phonelab.norris1z.com/memory-tier=' + ('high-end' if ansible_facts['memtotal_mb'] > 4096 else 'standard')] }}"
 
-    - name: Emulation capability labels
-      become: true
-      block:
-        - name: Check if binfmt_misc filesystem is supported by the kernel
-          ansible.builtin.command: grep -q binfmt_misc /proc/filesystems
-          register: binfmt_filesystem_check
-          changed_when: false
-          failed_when: false
-
-        - name: Ensure binfmt_misc mount point exists
-          ansible.builtin.command: grep -q binfmt_misc /proc/mounts
-          register: binfmt_mount_check
-          changed_when: false
-          failed_when: false
-          when: binfmt_filesystem_check.rc == 0
-
-        - name: Mount binfmt_misc filesystem
-          ansible.builtin.command: mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc
-          when: 
-            - binfmt_filesystem_check.rc == 0
-            - binfmt_mount_check.rc != 0
-      
-        - name: Append emulation label if kernel supports binfmt
-          ansible.builtin.set_fact:
-            node_labels: "{{ node_labels + ['phonelab.norris1z.com/arch-emulation=qemu'] }}"
-          when: binfmt_filesystem_check.rc == 0
+    - name: Append emulation label if x86_64 emulation is registered
+      ansible.builtin.set_fact:
+        node_labels: "{{ node_labels + ['phonelab.norris1z.com/arch-emulation=qemu'] }}"
+      when: qemu_binfmt.stat.exists
 
     - name: Format labels
       ansible.builtin.set_fact:
