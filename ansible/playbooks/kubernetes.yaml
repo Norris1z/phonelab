@@ -1,11 +1,17 @@
 - name: Setup Kubernetes
   hosts: phones
   tasks:
+    - name: Check if k0s is installed
+      ansible.builtin.stat:
+        path: /usr/local/bin/k0s
+      register: k0s_binary
+
     - name: Download k0s installer
       ansible.builtin.get_url:
         url: https://get.k0s.sh
         dest: /tmp/get-k0s.sh
         mode: "0755"
+      when: not k0s_binary.stat.exists
 
     - name: Install k0s
       ansible.builtin.shell: /tmp/get-k0s.sh
